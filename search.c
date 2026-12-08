@@ -5,9 +5,12 @@
  */
 uint64_t rk_hash(const unsigned char *data, size_t length)
 {
-    (void)data;
-    (void)length;
-    return 0;
+    uint64_t hash = 0;
+
+    for (size_t i = 0; i < length; i++)
+        hash = (hash * RK_BASE + data[i]) % RK_MOD;
+
+    return hash;
 }
 
 /* TODO 2: Цонхны hash-ийг O(1) хугацаанд шинэчил.
@@ -18,11 +21,12 @@ uint64_t rk_hash(const unsigned char *data, size_t length)
 uint64_t rk_roll(uint64_t current, unsigned char outgoing,
                  unsigned char incoming, uint64_t high_power)
 {
-    (void)current;
-    (void)outgoing;
-    (void)incoming;
-    (void)high_power;
-    return 0;
+    uint64_t removed = ((uint64_t)outgoing * high_power) % RK_MOD;
+
+    /* Модультай хасалтыг сөрөг болгохгүй. */
+    current = (current + RK_MOD - removed) % RK_MOD;
+
+    return (current * RK_BASE + incoming) % RK_MOD;
 }
 
 /* TODO 3: Rolling hash-аар бүх олдцыг хай.
@@ -45,11 +49,40 @@ int search_all(const unsigned char *text, size_t n,
                const unsigned char *pattern, size_t m,
                match_fn emit, void *context)
 {
-    (void)text;
-    (void)n;
-    (void)pattern;
-    (void)m;
-    (void)emit;
-    (void)context;
-    return SEARCH_NOT_IMPLEMENTED;
+    if (m == 0 || pattern == NULL || emit == NULL ||
+        (n > 0 && text == NULL))
+        return SEARCH_BAD_ARGUMENT;
+
+    if (n == 0 || m > n)
+        return SEARCH_OK;
+
+    uint64_t pattern_hash = rk_hash(pattern, m);
+    uint64_t window_hash = rk_hash(text, m);
+
+    uint64_t high_power = 1;
+    for (size_t i = 1; i < m; i++)
+        high_power = (high_power * RK_BASE) % RK_MOD;
+
+    size_t last_start = n - m;
+
+    for (size_t start = 0; start <= last_start; start++) {
+        if (window_hash == pattern_hash) {
+            size_t j = 0;
+
+            while (j < m && text[start + j] == pattern[j])
+                j++;
+
+            if (j == m && emit(start, context) != 0)
+                return SEARCH_OUTPUT_ERROR;
+        }
+
+        if (start < last_start) {
+            window_hash = rk_roll(window_hash,
+                                  text[start],
+                                  text[start + m],
+                                  high_power);
+        }
+    }
+
+    return SEARCH_OK;
 }
